@@ -116,15 +116,30 @@ func (r *RoomTypeRepository) Update(
 		RETURNING id, hotel_id, name, description, capacity
 	`
 
-	return scanRoomType(r.pool.QueryRow(
-		ctx, query,
-		req.HotelID,
-		req.Name,
-		req.DescriptionSet,
-		req.Description,
-		req.Capacity,
-		id,
-	))
+	var updated *model.RoomType
+	err := pgx.BeginTxFunc(ctx, r.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
+		if req.HotelID != nil {
+			var current int64
+			const lock = "SELECT hotel_id FROM room_types WHERE id=$1 FOR UPDATE"
+			if err := tx.QueryRow(ctx, lock, id).Scan(&current); err != nil {
+				return err
+			}
+			if current != *req.HotelID {
+				var linked bool
+				const check = "SELECT EXISTS(SELECT 1 FROM rooms WHERE room_type_id=$1)"
+				if err := tx.QueryRow(ctx, check, id).Scan(&linked); err != nil {
+					return err
+				}
+				if linked {
+					return ErrBookingInput
+				}
+			}
+		}
+		var err error
+		updated, err = scanRoomType(tx.QueryRow(ctx, query, req.HotelID, req.Name, req.DescriptionSet, req.Description, req.Capacity, id))
+		return err
+	})
+	return updated, err
 }
 
 func (r *RoomTypeRepository) Delete(

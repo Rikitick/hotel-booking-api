@@ -78,6 +78,22 @@ func NewServer(addr string, pool *pgxpool.Pool) *Server {
 	mux.HandleFunc("PATCH /api/v1/users/{id}", userHandler.Update)
 	mux.HandleFunc("DELETE /api/v1/users/{id}", userHandler.Delete)
 
+	// Bookings and booking rooms
+	bookingRepository := repository.NewBookingRepository(pool)
+	bookingService := service.NewBookingService(bookingRepository)
+	bookings := handler.NewBookingHandler(bookingService)
+
+	mux.HandleFunc("POST /api/v1/bookings", bookings.Create)
+	mux.HandleFunc("GET /api/v1/bookings", bookings.List)
+	mux.HandleFunc("GET /api/v1/bookings/{id}", bookings.Get)
+	mux.HandleFunc("PATCH /api/v1/bookings/{id}", bookings.Update)
+	mux.HandleFunc("DELETE /api/v1/bookings/{id}", bookings.Delete)
+	mux.HandleFunc("GET /api/v1/bookings/{id}/rooms", bookings.Rooms)
+	mux.HandleFunc("POST /api/v1/bookings/{id}/rooms", bookings.Rooms)
+	mux.HandleFunc("GET /api/v1/bookings/{id}/rooms/{room_id}", bookings.Rooms)
+	mux.HandleFunc("PATCH /api/v1/bookings/{id}/rooms/{room_id}", bookings.Rooms)
+	mux.HandleFunc("DELETE /api/v1/bookings/{id}/rooms/{room_id}", bookings.Rooms)
+
 	return &Server{
 		httpServer: &http.Server{
 			Addr:              addr,

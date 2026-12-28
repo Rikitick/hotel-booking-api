@@ -29,6 +29,9 @@ func validRoomNumber(number string) bool {
 }
 
 func roomError(err error) error {
+	if errors.Is(err, repository.ErrBookingInput) {
+		return ErrInvalidInput
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrNotFound
 	}
