@@ -7,6 +7,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Rikitick/hotel-booking-api/internal/handler"
+	"github.com/Rikitick/hotel-booking-api/internal/repository"
+	"github.com/Rikitick/hotel-booking-api/internal/service"
 )
 
 type Server struct {
@@ -16,9 +18,21 @@ type Server struct {
 func NewServer(addr string, pool *pgxpool.Pool) *Server {
 	mux := http.NewServeMux()
 
+	// Health
 	healthHandler := handler.NewHealthHandler(pool)
 
 	mux.HandleFunc("GET /api/v1/health", healthHandler.Check)
+
+	// Hotels
+	hotelRepository := repository.NewHotelRepository(pool)
+	hotelService := service.NewHotelService(hotelRepository)
+	hotelHandler := handler.NewHotelHandler(hotelService)
+
+	mux.HandleFunc("POST /api/v1/hotels", hotelHandler.Create)
+	mux.HandleFunc("GET /api/v1/hotels", hotelHandler.GetAll)
+	mux.HandleFunc("GET /api/v1/hotels/{id}", hotelHandler.GetByID)
+	mux.HandleFunc("PATCH /api/v1/hotels/{id}", hotelHandler.Update)
+	mux.HandleFunc("DELETE /api/v1/hotels/{id}", hotelHandler.Delete)
 
 	return &Server{
 		httpServer: &http.Server{
