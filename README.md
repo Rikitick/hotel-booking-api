@@ -162,6 +162,74 @@
 Тело ответа отсутствует.
 
 ### Room Types
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| POST | /room-types | Создать тип номера |
+| GET | /room-types | Получить все типы номеров |
+| GET | /room-types/{id} | Получить тип номера |
+| PATCH | /room-types/{id} | Изменить тип номера |
+| DELETE | /room-types/{id} | Удалить тип номера |
+
+#### POST /room-types
+
+**Request body**
+
+```json
+{
+    "hotel_id": 1,
+    "name": "Standard",
+    "description": "Standard double room",
+    "capacity": 2
+}
+```
+
+**Response — 201 Created**
+
+```json
+{
+    "id": 1,
+    "hotel_id": 1,
+    "name": "Standard",
+    "description": "Standard double room",
+    "capacity": 2
+}
+```
+
+#### GET /room-types
+
+Возвращает массив типов номеров.
+
+**Response — 200 OK**
+
+#### GET /room-types/{id}
+
+Возвращает объект типа номера.
+
+**Response — 200 OK**
+
+#### PATCH /room-types/{id}
+
+Изменяет указанные поля.
+
+**Request body**
+
+```json
+{
+    "capacity": 3
+}
+```
+
+**Response — 200 OK**
+
+Возвращает обновлённый объект типа номера.
+
+#### DELETE /room-types/{id}
+
+Удаляет тип номера.
+
+**Response — 204 No Content**
+
 ### Rooms
 ### Room Prices
 ### Users
