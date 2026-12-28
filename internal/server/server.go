@@ -45,6 +45,28 @@ func NewServer(addr string, pool *pgxpool.Pool) *Server {
 	mux.HandleFunc("PATCH /api/v1/room-types/{id}", roomTypeHandler.Update)
 	mux.HandleFunc("DELETE /api/v1/room-types/{id}", roomTypeHandler.Delete)
 
+	// Rooms
+	roomRepository := repository.NewRoomRepository(pool)
+	roomService := service.NewRoomService(roomRepository)
+	roomHandler := handler.NewRoomHandler(roomService)
+
+	mux.HandleFunc("POST /api/v1/rooms", roomHandler.Create)
+	mux.HandleFunc("GET /api/v1/rooms", roomHandler.GetAll)
+	mux.HandleFunc("GET /api/v1/rooms/{id}", roomHandler.GetByID)
+	mux.HandleFunc("PATCH /api/v1/rooms/{id}", roomHandler.Update)
+	mux.HandleFunc("DELETE /api/v1/rooms/{id}", roomHandler.Delete)
+
+	// Room Prices
+	roomPriceRepository := repository.NewRoomPriceRepository(pool)
+	roomPriceService := service.NewRoomPriceService(roomPriceRepository)
+	roomPriceHandler := handler.NewRoomPriceHandler(roomPriceService)
+
+	mux.HandleFunc("POST /api/v1/room-prices", roomPriceHandler.Create)
+	mux.HandleFunc("GET /api/v1/room-prices", roomPriceHandler.GetAll)
+	mux.HandleFunc("GET /api/v1/room-prices/{id}", roomPriceHandler.GetByID)
+	mux.HandleFunc("PATCH /api/v1/room-prices/{id}", roomPriceHandler.Update)
+	mux.HandleFunc("DELETE /api/v1/room-prices/{id}", roomPriceHandler.Delete)
+
 	return &Server{
 		httpServer: &http.Server{
 			Addr:              addr,
