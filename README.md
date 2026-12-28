@@ -90,6 +90,77 @@
 }
 ```
 
+#### GET /hotels
+
+Возвращает список всех отелей.
+
+**Response — 200 OK**
+
+```json
+[
+    {
+        "id": 1,
+        "name": "Grand Hotel",
+        "city": "Ekaterinburg",
+        "address": "Lenina 10",
+        "description": "Hotel in the city center",
+        "rating": 4.5
+    }
+]
+```
+
+#### GET /hotels/{id}
+
+Возвращает отель по идентификатору.
+
+**Response — 200 OK**
+
+```json
+{
+    "id": 1,
+    "name": "Grand Hotel",
+    "city": "Ekaterinburg",
+    "address": "Lenina 10",
+    "description": "Hotel in the city center",
+    "rating": 4.5
+}
+```
+
+#### PATCH /hotels/{id}
+
+Частично изменяет данные отеля.
+
+Пользователь передаёт только изменяемые поля.
+
+**Request body**
+
+```json
+{
+    "rating": 4.8
+}
+```
+
+**Response — 200 OK**
+
+```json
+{
+    "id": 1,
+    "name": "Grand Hotel",
+    "city": "Ekaterinburg",
+    "address": "Lenina 10",
+    "description": "Hotel in the city center",
+    "rating": 4.8
+}
+```
+
+#### DELETE /hotels/{id}
+
+Удаляет отель по идентификатору.
+
+**Response — 204 No Content**
+
+Тело ответа отсутствует.
+
 ### Room Types
 ### Rooms
 ### Room Prices
