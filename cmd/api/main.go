@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/joho/godotenv"
+	"github.com/redis/go-redis/v9"
 
 	"github.com/Rikitick/hotel-booking-api/internal/database"
 	"github.com/Rikitick/hotel-booking-api/internal/server"
@@ -42,7 +43,22 @@ func main() {
 
 	log.Println("Successfully connected to PostgreSQL")
 
-	srv := server.NewServer(addr, pool)
+	var cache *redis.Client
+	if raw := os.Getenv("REDIS_URL"); raw != "" {
+		opts, err := redis.ParseURL(raw)
+		if err != nil {
+			log.Fatal("invalid REDIS_URL")
+		}
+		opts.DialTimeout = 300 * time.Millisecond
+		opts.ReadTimeout = 300 * time.Millisecond
+		opts.WriteTimeout = 300 * time.Millisecond
+		opts.MaxRetries = -1
+		opts.ContextTimeoutEnabled = true
+		cache = redis.NewClient(opts)
+		defer cache.Close()
+	}
+
+	srv := server.NewServerWithCache(addr, pool, cache)
 
 	log.Printf("Server started on %s", addr)
 

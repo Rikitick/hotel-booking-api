@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
 
 	"github.com/Rikitick/hotel-booking-api/internal/handler"
 	"github.com/Rikitick/hotel-booking-api/internal/repository"
@@ -16,6 +17,10 @@ type Server struct {
 }
 
 func NewServer(addr string, pool *pgxpool.Pool) *Server {
+	return NewServerWithCache(addr, pool, nil)
+}
+
+func NewServerWithCache(addr string, pool *pgxpool.Pool, cache *redis.Client) *Server {
 	mux := http.NewServeMux()
 
 	// Health
@@ -25,6 +30,9 @@ func NewServer(addr string, pool *pgxpool.Pool) *Server {
 
 	// Hotels
 	hotelRepository := repository.NewHotelRepository(pool)
+	search := service.NewSearchService(hotelRepository, cache)
+	mux.HandleFunc("GET /api/v1/hotels/search", handler.SearchHotels(search))
+
 	hotelService := service.NewHotelService(hotelRepository)
 	hotelHandler := handler.NewHotelHandler(hotelService)
 
