@@ -52,6 +52,7 @@ func (h *RoomPriceHandler) Create(
 		return
 	}
 
+	setVersion(w, roomPrice.Version)
 	writeJSON(w, http.StatusCreated, roomPrice)
 }
 
@@ -71,6 +72,7 @@ func (h *RoomPriceHandler) GetByID(
 		return
 	}
 
+	setVersion(w, roomPrice.Version)
 	writeJSON(w, http.StatusOK, roomPrice)
 }
 
@@ -96,6 +98,10 @@ func (h *RoomPriceHandler) Update(
 		handleError(w, err)
 		return
 	}
+	version, ok := expectedVersion(w, r)
+	if !ok {
+		return
+	}
 
 	var req model.UpdateRoomPriceRequest
 
@@ -105,12 +111,16 @@ func (h *RoomPriceHandler) Update(
 		return
 	}
 
-	roomPrice, err := h.service.Update(r.Context(), id, req)
+	roomPrice, err := h.service.Update(r.Context(), id, version, req)
 	if err != nil {
-		handleError(w, err)
+		catalogError(w, err, func() error {
+			_, lookupErr := h.service.GetByID(r.Context(), id)
+			return lookupErr
+		})
 		return
 	}
 
+	setVersion(w, roomPrice.Version)
 	writeJSON(w, http.StatusOK, roomPrice)
 }
 
@@ -123,9 +133,16 @@ func (h *RoomPriceHandler) Delete(
 		handleError(w, err)
 		return
 	}
+	version, ok := expectedVersion(w, r)
+	if !ok {
+		return
+	}
 
-	if err := h.service.Delete(r.Context(), id); err != nil {
-		handleError(w, err)
+	if err := h.service.Delete(r.Context(), id, version); err != nil {
+		catalogError(w, err, func() error {
+			_, lookupErr := h.service.GetByID(r.Context(), id)
+			return lookupErr
+		})
 		return
 	}
 

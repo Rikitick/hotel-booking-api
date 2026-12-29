@@ -29,6 +29,7 @@ func scanHotel(row pgx.Row) (*model.Hotel, error) {
 		&hotel.Address,
 		&hotel.Description,
 		&hotel.Rating,
+		&hotel.Version,
 	)
 	if err != nil {
 		return nil, err
@@ -50,7 +51,7 @@ func (r *HotelRepository) Create(
             rating
         )
         VALUES ($1, $2, $3, $4, $5)
-        RETURNING id, name, city, address, description, rating
+        RETURNING id, name, city, address, description, rating, version
     `
 
 	row := r.pool.QueryRow(
@@ -71,7 +72,7 @@ func (r *HotelRepository) GetByID(
 	id int64,
 ) (*model.Hotel, error) {
 	const query = `
-        SELECT id, name, city, address, description, rating
+        SELECT id, name, city, address, description, rating, version
         FROM hotels
         WHERE id = $1
     `
@@ -85,7 +86,7 @@ func (r *HotelRepository) GetAll(
 	ctx context.Context,
 ) ([]model.Hotel, error) {
 	const query = `
-        SELECT id, name, city, address, description, rating
+        SELECT id, name, city, address, description, rating, version
         FROM hotels
         ORDER BY id
     `
@@ -116,12 +117,12 @@ func (r *HotelRepository) GetAll(
 
 func (r *HotelRepository) Update(
 	ctx context.Context,
-	id int64,
+	id, version int64,
 	req model.UpdateHotelRequest,
 ) (*model.Hotel, error) {
 	const query = `
         UPDATE hotels
-        SET
+        SET version = version + 1,
             name = COALESCE($1, name),
             city = COALESCE($2, city),
             address = COALESCE($3, address),
@@ -130,8 +131,8 @@ func (r *HotelRepository) Update(
                 ELSE description
             END,
             rating = COALESCE($6, rating)
-        WHERE id = $7
-        RETURNING id, name, city, address, description, rating
+        WHERE id = $7 AND version = $8
+        RETURNING id, name, city, address, description, rating, version
     `
 
 	row := r.pool.QueryRow(
@@ -143,7 +144,7 @@ func (r *HotelRepository) Update(
 		req.DescriptionSet,
 		req.Description,
 		req.Rating,
-		id,
+		id, version,
 	)
 
 	return scanHotel(row)
@@ -151,14 +152,14 @@ func (r *HotelRepository) Update(
 
 func (r *HotelRepository) Delete(
 	ctx context.Context,
-	id int64,
+	id, version int64,
 ) error {
 	const query = `
         DELETE FROM hotels
-        WHERE id = $1
+        WHERE id = $1 AND version = $2
     `
 
-	result, err := r.pool.Exec(ctx, query, id)
+	result, err := r.pool.Exec(ctx, query, id, version)
 	if err != nil {
 		return err
 	}

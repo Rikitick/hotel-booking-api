@@ -50,7 +50,7 @@ func (s *SearchService) Search(ctx context.Context, f model.SearchFilter) ([]byt
 	if err != nil {
 		return nil, "", err
 	}
-	key := fmt.Sprintf("hotels:v1:{%s:%x}", revision, sha256.Sum256(params))
+	key := fmt.Sprintf("hotels:v2:{%s:%x}", revision, sha256.Sum256(params))
 	data, err := s.cache.Get(ctx, key).Bytes()
 	if err == nil && json.Valid(data) && len(data) > 0 && data[0] == '[' {
 		return data, "HIT", nil

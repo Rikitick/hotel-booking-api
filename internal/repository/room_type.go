@@ -26,6 +26,7 @@ func scanRoomType(row pgx.Row) (*model.RoomType, error) {
 		&rt.Name,
 		&rt.Description,
 		&rt.Capacity,
+		&rt.Version,
 	)
 	if err != nil {
 		return nil, err
@@ -43,7 +44,7 @@ func (r *RoomTypeRepository) Create(
 			hotel_id, name, description, capacity
 		)
 		VALUES ($1, $2, $3, $4)
-		RETURNING id, hotel_id, name, description, capacity
+		RETURNING id, hotel_id, name, description, capacity, version
 	`
 
 	return scanRoomType(r.pool.QueryRow(
@@ -60,7 +61,7 @@ func (r *RoomTypeRepository) GetByID(
 	id int64,
 ) (*model.RoomType, error) {
 	const query = `
-		SELECT id, hotel_id, name, description, capacity
+		SELECT id, hotel_id, name, description, capacity, version
 		FROM room_types
 		WHERE id = $1
 	`
@@ -72,7 +73,7 @@ func (r *RoomTypeRepository) GetAll(
 	ctx context.Context,
 ) ([]model.RoomType, error) {
 	const query = `
-		SELECT id, hotel_id, name, description, capacity
+		SELECT id, hotel_id, name, description, capacity, version
 		FROM room_types
 		ORDER BY id
 	`
@@ -99,12 +100,12 @@ func (r *RoomTypeRepository) GetAll(
 
 func (r *RoomTypeRepository) Update(
 	ctx context.Context,
-	id int64,
+	id, version int64,
 	req model.UpdateRoomTypeRequest,
 ) (*model.RoomType, error) {
 	const query = `
 		UPDATE room_types
-		SET
+		SET version = version + 1,
 			hotel_id = COALESCE($1, hotel_id),
 			name = COALESCE($2, name),
 			description = CASE
@@ -112,16 +113,16 @@ func (r *RoomTypeRepository) Update(
 				ELSE description
 			END,
 			capacity = COALESCE($5, capacity)
-		WHERE id = $6
-		RETURNING id, hotel_id, name, description, capacity
+		WHERE id = $6 AND version = $7
+		RETURNING id, hotel_id, name, description, capacity, version
 	`
 
 	var updated *model.RoomType
 	err := pgx.BeginTxFunc(ctx, r.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
 		if req.HotelID != nil {
 			var current int64
-			const lock = "SELECT hotel_id FROM room_types WHERE id=$1 FOR UPDATE"
-			if err := tx.QueryRow(ctx, lock, id).Scan(&current); err != nil {
+			const lock = "SELECT hotel_id FROM room_types WHERE id=$1 AND version=$2 FOR UPDATE"
+			if err := tx.QueryRow(ctx, lock, id, version).Scan(&current); err != nil {
 				return err
 			}
 			if current != *req.HotelID {
@@ -136,7 +137,7 @@ func (r *RoomTypeRepository) Update(
 			}
 		}
 		var err error
-		updated, err = scanRoomType(tx.QueryRow(ctx, query, req.HotelID, req.Name, req.DescriptionSet, req.Description, req.Capacity, id))
+		updated, err = scanRoomType(tx.QueryRow(ctx, query, req.HotelID, req.Name, req.DescriptionSet, req.Description, req.Capacity, id, version))
 		return err
 	})
 	return updated, err
@@ -144,11 +145,11 @@ func (r *RoomTypeRepository) Update(
 
 func (r *RoomTypeRepository) Delete(
 	ctx context.Context,
-	id int64,
+	id, version int64,
 ) error {
-	const query = `DELETE FROM room_types WHERE id = $1`
+	const query = `DELETE FROM room_types WHERE id = $1 AND version = $2`
 
-	result, err := r.pool.Exec(ctx, query, id)
+	result, err := r.pool.Exec(ctx, query, id, version)
 	if err != nil {
 		return err
 	}

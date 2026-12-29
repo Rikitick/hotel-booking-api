@@ -25,6 +25,7 @@ func scanRoomPrice(row pgx.Row) (*model.RoomPrice, error) {
 		&rt.RoomTypeID,
 		&rt.Date,
 		&rt.Price,
+		&rt.Version,
 	)
 	if err != nil {
 		return nil, err
@@ -42,7 +43,7 @@ func (r *RoomPriceRepository) Create(
 			room_type_id, date, price
 		)
 		VALUES ($1, $2::text::date, $3::text::numeric)
-		RETURNING id, room_type_id, to_char(date, 'YYYY-MM-DD'), price::text
+		RETURNING id, room_type_id, to_char(date, 'YYYY-MM-DD'), price::text, version
 	`
 
 	return scanRoomPrice(r.pool.QueryRow(
@@ -58,7 +59,7 @@ func (r *RoomPriceRepository) GetByID(
 	id int64,
 ) (*model.RoomPrice, error) {
 	const query = `
-		SELECT id, room_type_id, to_char(date, 'YYYY-MM-DD'), price::text
+		SELECT id, room_type_id, to_char(date, 'YYYY-MM-DD'), price::text, version
 		FROM room_prices
 		WHERE id = $1
 	`
@@ -70,7 +71,7 @@ func (r *RoomPriceRepository) GetAll(
 	ctx context.Context,
 ) ([]model.RoomPrice, error) {
 	const query = `
-		SELECT id, room_type_id, to_char(date, 'YYYY-MM-DD'), price::text
+		SELECT id, room_type_id, to_char(date, 'YYYY-MM-DD'), price::text, version
 		FROM room_prices
 		ORDER BY id
 	`
@@ -97,17 +98,17 @@ func (r *RoomPriceRepository) GetAll(
 
 func (r *RoomPriceRepository) Update(
 	ctx context.Context,
-	id int64,
+	id, version int64,
 	req model.UpdateRoomPriceRequest,
 ) (*model.RoomPrice, error) {
 	const query = `
 		UPDATE room_prices
-		SET
+		SET version = version + 1,
 			room_type_id = COALESCE($1, room_type_id),
 			date = COALESCE($2::text::date, date),
 			price = COALESCE($3::text::numeric, price)
-		WHERE id = $4
-		RETURNING id, room_type_id, to_char(date, 'YYYY-MM-DD'), price::text
+		WHERE id = $4 AND version = $5
+		RETURNING id, room_type_id, to_char(date, 'YYYY-MM-DD'), price::text, version
 	`
 
 	return scanRoomPrice(r.pool.QueryRow(
@@ -115,17 +116,17 @@ func (r *RoomPriceRepository) Update(
 		req.RoomTypeID,
 		req.Date,
 		req.Price,
-		id,
+		id, version,
 	))
 }
 
 func (r *RoomPriceRepository) Delete(
 	ctx context.Context,
-	id int64,
+	id, version int64,
 ) error {
-	const query = `DELETE FROM room_prices WHERE id = $1`
+	const query = `DELETE FROM room_prices WHERE id = $1 AND version = $2`
 
-	result, err := r.pool.Exec(ctx, query, id)
+	result, err := r.pool.Exec(ctx, query, id, version)
 	if err != nil {
 		return err
 	}

@@ -24,6 +24,7 @@ func scanRoom(row pgx.Row) (*model.Room, error) {
 		&rt.ID,
 		&rt.RoomTypeID,
 		&rt.Number,
+		&rt.Version,
 	)
 	if err != nil {
 		return nil, err
@@ -41,7 +42,7 @@ func (r *RoomRepository) Create(
 			room_type_id, number
 		)
 		VALUES ($1, $2)
-		RETURNING id, room_type_id, number
+		RETURNING id, room_type_id, number, version
 	`
 
 	return scanRoom(r.pool.QueryRow(
@@ -56,7 +57,7 @@ func (r *RoomRepository) GetByID(
 	id int64,
 ) (*model.Room, error) {
 	const query = `
-		SELECT id, room_type_id, number
+		SELECT id, room_type_id, number, version
 		FROM rooms
 		WHERE id = $1
 	`
@@ -68,7 +69,7 @@ func (r *RoomRepository) GetAll(
 	ctx context.Context,
 ) ([]model.Room, error) {
 	const query = `
-		SELECT id, room_type_id, number
+		SELECT id, room_type_id, number, version
 		FROM rooms
 		ORDER BY id
 	`
@@ -95,24 +96,24 @@ func (r *RoomRepository) GetAll(
 
 func (r *RoomRepository) Update(
 	ctx context.Context,
-	id int64,
+	id, version int64,
 	req model.UpdateRoomRequest,
 ) (*model.Room, error) {
 	const query = `
 		UPDATE rooms
-		SET
+		SET version = version + 1,
 			room_type_id = COALESCE($1, room_type_id),
 			number = COALESCE($2, number)
-		WHERE id = $3
-		RETURNING id, room_type_id, number
+		WHERE id = $3 AND version = $4
+		RETURNING id, room_type_id, number, version
 	`
 
 	var updated *model.Room
 	err := pgx.BeginTxFunc(ctx, r.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
 		if req.RoomTypeID != nil {
 			var current int64
-			const lock = "SELECT room_type_id FROM rooms WHERE id=$1 FOR UPDATE"
-			if err := tx.QueryRow(ctx, lock, id).Scan(&current); err != nil {
+			const lock = "SELECT room_type_id FROM rooms WHERE id=$1 AND version=$2 FOR UPDATE"
+			if err := tx.QueryRow(ctx, lock, id, version).Scan(&current); err != nil {
 				return err
 			}
 			if current != *req.RoomTypeID {
@@ -127,7 +128,7 @@ func (r *RoomRepository) Update(
 			}
 		}
 		var err error
-		updated, err = scanRoom(tx.QueryRow(ctx, query, req.RoomTypeID, req.Number, id))
+		updated, err = scanRoom(tx.QueryRow(ctx, query, req.RoomTypeID, req.Number, id, version))
 		return err
 	})
 	return updated, err
@@ -135,11 +136,11 @@ func (r *RoomRepository) Update(
 
 func (r *RoomRepository) Delete(
 	ctx context.Context,
-	id int64,
+	id, version int64,
 ) error {
-	const query = `DELETE FROM rooms WHERE id = $1`
+	const query = `DELETE FROM rooms WHERE id = $1 AND version = $2`
 
-	result, err := r.pool.Exec(ctx, query, id)
+	result, err := r.pool.Exec(ctx, query, id, version)
 	if err != nil {
 		return err
 	}

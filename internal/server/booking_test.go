@@ -41,12 +41,14 @@ func TestBookingHTTP(t *testing.T) {
 			t.Error(err)
 		}
 	}()
-	sql, err := os.ReadFile("../../migrations/000001_init.up.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, string(sql)); err != nil {
-		t.Fatal(err)
+	for _, name := range []string{"000001_init", "000003_catalog_events"} {
+		sql, err := os.ReadFile("../../migrations/" + name + ".up.sql")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, string(sql)); err != nil {
+			t.Fatal(err)
+		}
 	}
 	_, err = pool.Exec(ctx, `
 		INSERT INTO users(first_name,last_name,email,password_hash) VALUES ('Test','User','test@example.org','test');
@@ -60,6 +62,58 @@ func TestBookingHTTP(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := NewServer(":0", pool).httpServer.Handler
+	t.Setenv("ADMIN_TOKEN", "test-token")
+	catalog := func(method, path, body, token, match string, expected int) *httptest.ResponseRecorder {
+		t.Helper()
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest(method, "/api/v1/"+path, strings.NewReader(body))
+		if token != "" {
+			r.Header.Set("Authorization", "Bearer "+token)
+		}
+		if match != "" {
+			r.Header.Set("If-Match", match)
+		}
+		h.ServeHTTP(w, r)
+		if w.Code != expected {
+			t.Fatalf("%s %s got %d want %d: %s", method, path, w.Code, expected, w.Body)
+		}
+		return w
+	}
+	card := catalog("GET", "hotels/1/card", "", "", "", 200)
+	if !strings.Contains(card.Body.String(), `"room_types":[{`) || !strings.Contains(card.Body.String(), `"address":"A"`) {
+		t.Fatal(card.Body.String())
+	}
+	catalog("GET", "hotels/99/card", "", "", "", 404)
+	catalog("GET", "hotels/1/availability?date=2030-02-30", "", "", "", 400)
+	free := func(want int) {
+		t.Helper()
+		w := catalog("GET", "hotels/1/availability?date=2030-01-01&room_type_id=1", "", "", "", 200)
+		var rows []struct {
+			Count int    `json:"available_count"`
+			Price string `json:"stay_price"`
+		}
+		if json.Unmarshal(w.Body.Bytes(), &rows) != nil || len(rows) != 1 || rows[0].Count != want || rows[0].Price != "100.10" {
+			t.Fatal(w.Body.String())
+		}
+	}
+	free(3)
+	const auth = "test-token"
+	const v1 = `"1"`
+	catalog("PATCH", "hotels/1", `{"rating":4}`, "", v1, 403)
+	catalog("PATCH", "hotels/1", `{"rating":4}`, auth, "", 428)
+	for _, tc := range []struct{ target, body, unchanged string }{
+		{"hotels/1", `{"rating":4}`, `"address":"A"`},
+		{"room-types/1", `{"capacity":3}`, `"name":"A"`},
+		{"rooms/1", `{"number":"101B"}`, `"room_type_id":1`},
+		{"room-prices/1", `{"price":"100.10"}`, `"date":"2030-01-01"`},
+	} {
+		w := catalog("PATCH", tc.target, tc.body, auth, v1, 200)
+		if w.Header().Get("ETag") != `"2"` || !strings.Contains(w.Body.String(), tc.unchanged) {
+			t.Fatalf("unexpected partial update: %s", w.Body)
+		}
+		catalog("PATCH", tc.target, tc.body, auth, v1, 412)
+		catalog("DELETE", tc.target, "", auth, v1, 412)
+	}
 	request := func(method, path, body string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
 		r := httptest.NewRequest(method, "/api/v1/bookings"+path, strings.NewReader(body))
@@ -101,6 +155,7 @@ func TestBookingHTTP(t *testing.T) {
 	if err := json.Unmarshal(a.Body.Bytes(), &booking); err != nil || booking.TotalPrice != "600.60" || len(booking.Rooms) != 2 {
 		t.Fatalf("unexpected booking: %s", a.Body)
 	}
+	free(1)
 	path := fmt.Sprintf("/%d", booking.ID)
 	check(200, "GET", path+"/rooms/1", "")
 	check(404, "GET", path+"/rooms/4", "")
@@ -116,6 +171,17 @@ func TestBookingHTTP(t *testing.T) {
 		t.Fatal("failed edit changed the previous total")
 	}
 	check(200, "PATCH", path, `{"status":"cancelled"}`)
+	free(3)
+	check(200, "PATCH", path, `{"status":"cancelled"}`)
+	var statuses string
+	err = pool.QueryRow(ctx, `SELECT string_agg(payload->>'status', ',' ORDER BY id)
+		FROM booking_outbox WHERE booking_id=$1 AND payload->>'email'='test@example.org'`, booking.ID).Scan(&statuses)
+	if err != nil || statuses != "confirmed,cancelled" {
+		t.Fatalf("wrong events %q: %v", statuses, err)
+	}
+	if !strings.Contains(check(200, "GET", "?user_id=1", ""), `"status":"cancelled"`) {
+		t.Fatal("cancellation lost booking history")
+	}
 	check(201, "POST", "", strings.Replace(create, "01-03", "01-02", 1))
 	check(204, "DELETE", path, "")
 	check(404, "GET", path, "")

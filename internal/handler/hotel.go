@@ -55,6 +55,7 @@ func (h *HotelHandler) Create(
 		return
 	}
 
+	setVersion(w, hotel.Version)
 	writeJSON(w, http.StatusCreated, hotel)
 }
 
@@ -74,6 +75,7 @@ func (h *HotelHandler) GetByID(
 		return
 	}
 
+	setVersion(w, hotel.Version)
 	writeJSON(w, http.StatusOK, hotel)
 }
 
@@ -99,6 +101,10 @@ func (h *HotelHandler) Update(
 		handleError(w, err)
 		return
 	}
+	version, ok := expectedVersion(w, r)
+	if !ok {
+		return
+	}
 
 	var req model.UpdateHotelRequest
 
@@ -110,12 +116,16 @@ func (h *HotelHandler) Update(
 
 	_, req.DescriptionSet = fields["description"]
 
-	hotel, err := h.service.Update(r.Context(), id, req)
+	hotel, err := h.service.Update(r.Context(), id, version, req)
 	if err != nil {
-		handleError(w, err)
+		catalogError(w, err, func() error {
+			_, lookupErr := h.service.GetByID(r.Context(), id)
+			return lookupErr
+		})
 		return
 	}
 
+	setVersion(w, hotel.Version)
 	writeJSON(w, http.StatusOK, hotel)
 }
 
@@ -128,9 +138,16 @@ func (h *HotelHandler) Delete(
 		handleError(w, err)
 		return
 	}
+	version, ok := expectedVersion(w, r)
+	if !ok {
+		return
+	}
 
-	if err := h.service.Delete(r.Context(), id); err != nil {
-		handleError(w, err)
+	if err := h.service.Delete(r.Context(), id, version); err != nil {
+		catalogError(w, err, func() error {
+			_, lookupErr := h.service.GetByID(r.Context(), id)
+			return lookupErr
+		})
 		return
 	}
 

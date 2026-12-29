@@ -94,6 +94,7 @@ func (r *BookingRepository) Edit(ctx context.Context, id int64, edit func(*model
 				return err
 			}
 		}
+		previous := b.Status
 		if err := edit(b); err != nil {
 			return err
 		}
@@ -112,6 +113,18 @@ func (r *BookingRepository) Edit(ctx context.Context, id int64, edit func(*model
 		}
 		if b.Status != "cancelled" {
 			if err := saveBookingRooms(ctx, tx, b); err != nil {
+				return err
+			}
+		}
+		if previous != b.Status && (b.Status == "confirmed" || b.Status == "cancelled") {
+			const enqueue = `INSERT INTO booking_outbox(booking_id, payload)
+				SELECT b.id, jsonb_build_object(
+					'booking_id', b.id, 'email', u.email, 'first_name', u.first_name,
+					'hotel', h.name, 'status', b.status, 'check_in', b.check_in,
+					'check_out', b.check_out, 'total_price', b.total_price::text)
+				FROM bookings b JOIN users u ON u.id=b.user_id
+				JOIN hotels h ON h.id=b.hotel_id WHERE b.id=$1`
+			if _, err := tx.Exec(ctx, enqueue, b.ID); err != nil {
 				return err
 			}
 		}

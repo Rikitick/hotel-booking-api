@@ -83,7 +83,7 @@ func (s *RoomPriceService) GetAll(
 
 func (s *RoomPriceService) Update(
 	ctx context.Context,
-	id int64,
+	id, version int64,
 	req model.UpdateRoomPriceRequest,
 ) (*model.RoomPrice, error) {
 	if id <= 0 {
@@ -107,20 +107,20 @@ func (s *RoomPriceService) Update(
 		return nil, ErrInvalidInput
 	}
 
-	rt, err := s.repo.Update(ctx, id, req)
+	rt, err := s.repo.Update(ctx, id, version, req)
 
 	return rt, roomPriceError(err)
 }
 
 func (s *RoomPriceService) Delete(
 	ctx context.Context,
-	id int64,
+	id, version int64,
 ) error {
 	if id <= 0 {
 		return ErrInvalidInput
 	}
 
-	err := s.repo.Delete(ctx, id)
+	err := s.repo.Delete(ctx, id, version)
 
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrNotFound

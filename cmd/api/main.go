@@ -10,6 +10,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/Rikitick/hotel-booking-api/internal/database"
+	"github.com/Rikitick/hotel-booking-api/internal/events"
 	"github.com/Rikitick/hotel-booking-api/internal/server"
 )
 
@@ -57,6 +58,10 @@ func main() {
 		cache = redis.NewClient(opts)
 		defer cache.Close()
 	}
+
+	worker, stop := context.WithCancel(context.Background())
+	defer stop()
+	go events.Run(worker, pool)
 
 	srv := server.NewServerWithCache(addr, pool, cache)
 

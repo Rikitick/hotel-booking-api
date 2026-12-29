@@ -14,7 +14,7 @@ func (r *HotelRepository) SearchRevision(ctx context.Context) (string, error) {
 
 func (r *HotelRepository) Search(ctx context.Context, f model.SearchFilter) ([]model.SearchHotel, error) {
 	const query = `
-		SELECT h.id, h.name, h.city, h.address, h.description, h.rating, p.cheapest::text
+		SELECT h.id, h.name, h.city, h.address, h.description, h.rating, h.version, p.cheapest::text
 		FROM hotels h
 		CROSS JOIN LATERAL (
 			SELECT min(rp.price) AS cheapest
@@ -35,7 +35,7 @@ func (r *HotelRepository) Search(ctx context.Context, f model.SearchFilter) ([]m
 	result := make([]model.SearchHotel, 0)
 	for rows.Next() {
 		var h model.SearchHotel
-		if err := rows.Scan(&h.ID, &h.Name, &h.City, &h.Address, &h.Description, &h.Rating, &h.CheapestPrice); err != nil {
+		if err := rows.Scan(&h.ID, &h.Name, &h.City, &h.Address, &h.Description, &h.Rating, &h.Version, &h.CheapestPrice); err != nil {
 			return nil, err
 		}
 		result = append(result, h)

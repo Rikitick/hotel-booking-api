@@ -41,7 +41,7 @@ func TestHotelSearchHTTP(t *testing.T) {
 			t.Error(err)
 		}
 	}()
-	for _, name := range []string{"000001_init", "000002_search"} {
+	for _, name := range []string{"000001_init", "000002_search", "000003_catalog_events"} {
 		sql, err := os.ReadFile("../../migrations/" + name + ".up.sql")
 		if err != nil {
 			t.Fatal(err)

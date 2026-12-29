@@ -115,7 +115,7 @@ func (s *HotelService) GetAll(
 
 func (s *HotelService) Update(
 	ctx context.Context,
-	id int64,
+	id, version int64,
 	req model.UpdateHotelRequest,
 ) (*model.Hotel, error) {
 	if id <= 0 {
@@ -154,7 +154,7 @@ func (s *HotelService) Update(
 		}
 	}
 
-	hotel, err := s.repo.Update(ctx, id, req)
+	hotel, err := s.repo.Update(ctx, id, version, req)
 
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
@@ -165,13 +165,13 @@ func (s *HotelService) Update(
 
 func (s *HotelService) Delete(
 	ctx context.Context,
-	id int64,
+	id, version int64,
 ) error {
 	if id <= 0 {
 		return fmt.Errorf("%w: invalid hotel id", ErrInvalidInput)
 	}
 
-	err := s.repo.Delete(ctx, id)
+	err := s.repo.Delete(ctx, id, version)
 
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrNotFound
